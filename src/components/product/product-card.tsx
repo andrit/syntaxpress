@@ -29,7 +29,7 @@ export function ProductCard({ product }: { product: Product }) {
         {/* Quick info overlay */}
         <div className="absolute inset-x-0 bottom-0 translate-y-full opacity-0
           transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
-          <div className="bg-ink-950/90 backdrop-blur-sm px-4 py-3">
+          <div className="bg-ink-950/90 px-4 py-3">
             <span className="font-mono text-2xs uppercase tracking-widest text-paper/80">
               View Details
             </span>

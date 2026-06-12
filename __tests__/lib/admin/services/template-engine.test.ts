@@ -8,20 +8,22 @@ import {
 import type { Design } from '@/lib/admin/repositories';
 
 const mockDesign: Design = {
-  id: '550e8400-e29b-41d4-a716-446655440000',
-  title: 'Sarcasm Loading',
-  slug: 'sarcasm-loading',
-  description: 'A loading bar for sarcasm',
-  collection: 'Sarcastic Humor',
-  tags: ['sarcasm', 'funny', 'tech'],
-  target_who: ['programmers', 'tech workers'],
-  target_what: ['t-shirt', 'mug'],
-  target_when: ['birthday', 'coworker-gift'],
-  status: 'draft',
-  source_file_path: null,
-  created_by: 'user-123',
-  created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
+  id:                 '550e8400-e29b-41d4-a716-446655440000',
+  run_id:             'aaa00000-e29b-41d4-a716-446655440000',
+  title:              'Sarcasm Loading',
+  niche:              'humor',
+  description:        'A loading bar for sarcasm',
+  tags:               ['sarcasm', 'funny', 'tech'],
+  status:             'intake',
+  wizard_step:        'intake',
+  source_file:        null,
+  asset_status:       'none',
+  quality_flags:      {},
+  processed_assets:   {},
+  shopify_product_id: null,
+  created_by:         'user-123',
+  created_at:         '2026-01-01T00:00:00Z',
+  updated_at:         '2026-01-01T00:00:00Z',
 };
 
 describe('buildPlaceholders', () => {
@@ -29,45 +31,29 @@ describe('buildPlaceholders', () => {
     const p = buildPlaceholders(mockDesign);
 
     expect(p.title).toBe('Sarcasm Loading');
-    expect(p.slug).toBe('sarcasm-loading');
+    expect(p.niche).toBe('humor');
     expect(p.description).toBe('A loading bar for sarcasm');
-    expect(p.collection).toBe('Sarcastic Humor');
-    expect(p.who).toBe('programmers');
-    expect(p.who_list).toBe('programmers, tech workers');
-    expect(p.what).toBe('t-shirt');
-    expect(p.when).toBe('birthday');
-    expect(p.when_list).toBe('birthday, coworker-gift');
     expect(p.tags).toBe('sarcasm, funny, tech');
   });
 
-  it('handles missing optional fields gracefully', () => {
-    const sparse: Design = {
-      ...mockDesign,
-      description: null,
-      collection: null,
-      target_who: [],
-      target_what: [],
-      target_when: [],
-      tags: [],
-    };
+  it('handles empty optional fields gracefully', () => {
+    const sparse: Design = { ...mockDesign, niche: '', description: '', tags: [] };
 
     const p = buildPlaceholders(sparse);
+    expect(p.niche).toBe('');
     expect(p.description).toBe('');
-    expect(p.collection).toBe('');
-    expect(p.who).toBe('');
-    expect(p.who_list).toBe('');
     expect(p.tags).toBe('');
   });
 });
 
 describe('applyTemplate', () => {
   it('replaces all known placeholders', () => {
-    const template = '{{title}} Shirt | Gift for {{who}} | {{collection}} Tee';
+    const template = '{{title}} Shirt | {{niche}} Humor';
     const placeholders = buildPlaceholders(mockDesign);
 
     const result = applyTemplate(template, placeholders);
 
-    expect(result).toBe('Sarcasm Loading Shirt | Gift for programmers | Sarcastic Humor Tee');
+    expect(result).toBe('Sarcasm Loading Shirt | humor Humor');
   });
 
   it('leaves unknown placeholders untouched', () => {
@@ -85,20 +71,20 @@ describe('applyTemplate', () => {
   });
 
   it('handles multiple occurrences of same placeholder', () => {
-    const template = '{{who}} loves {{who}} things';
-    const result = applyTemplate(template, { who: 'programmers' });
-    expect(result).toBe('programmers loves programmers things');
+    const template = '{{niche}} loves {{niche}} things';
+    const result = applyTemplate(template, { niche: 'humor' });
+    expect(result).toBe('humor loves humor things');
   });
 });
 
 describe('extractPlaceholders', () => {
   it('extracts all unique placeholder names', () => {
-    const template = '{{title}} for {{who}} — {{title}} again and {{when}}';
+    const template = '{{title}} for {{niche}} — {{title}} again and {{description}}';
     const result = extractPlaceholders(template);
 
     expect(result).toContain('title');
-    expect(result).toContain('who');
-    expect(result).toContain('when');
+    expect(result).toContain('niche');
+    expect(result).toContain('description');
     expect(result).toHaveLength(3); // unique
   });
 
@@ -109,7 +95,7 @@ describe('extractPlaceholders', () => {
 
 describe('validateTemplate', () => {
   it('returns empty array for valid templates', () => {
-    const template = '{{title}} | {{who}} | {{collection}}';
+    const template = '{{title}} | {{niche}} | {{description}}';
     expect(validateTemplate(template)).toEqual([]);
   });
 

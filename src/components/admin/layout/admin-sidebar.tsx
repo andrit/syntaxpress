@@ -40,7 +40,7 @@ export function AdminSidebar({
             <Link
               key={item.path}
               href={item.path}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded
+              className={`flex items-center gap-3 px-3 py-2.5
                 font-mono text-xs uppercase tracking-widest transition-colors
                 ${isActive
                   ? 'bg-press text-paper'
@@ -60,7 +60,7 @@ export function AdminSidebar({
           href="/"
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-3 px-3 py-2.5 rounded
+          className="flex items-center gap-3 px-3 py-2.5
             font-mono text-xs uppercase tracking-widest
             text-ink-500 hover:text-paper hover:bg-ink-800 transition-colors"
         >

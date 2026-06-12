@@ -1,17 +1,13 @@
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { createServices } from '@/lib/admin/services';
 import { AdminSidebar } from '@/components/admin/layout/admin-sidebar';
 
-/**
- * Admin Shell — server component that wraps all authenticated admin pages.
- * Checks auth, renders sidebar, provides user context to children.
- *
- * Usage in any /admin/* page:
- *   <AdminShell>{children}</AdminShell>
- */
 export async function AdminShell({ children }: { children: React.ReactNode }) {
+  if (!isSupabaseConfigured()) redirect('/admin/not-configured');
+
   const supabase = createServerSupabaseClient();
   const { auth } = createServices(supabase);
 

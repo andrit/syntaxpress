@@ -1,18 +1,14 @@
 import {
   RunRepository,
   Run,
+  RunStatus,
   RunDesignRepository,
   RunDesign,
   DesignRepository,
-  PlatformProgress,
-  WizardStep,
+  PaginationParams,
+  PaginatedResult,
 } from '../repositories';
 import { createRunSchema, CreateRunInput, updateRunSchema, UpdateRunInput } from '../validators/schemas';
-import type { Platform, PaginationParams, PaginatedResult } from '../repositories';
-
-// ──────────────────────────────────────────────
-// Run Service
-// ──────────────────────────────────────────────
 
 export class RunServiceError extends Error {
   constructor(
@@ -24,15 +20,15 @@ export class RunServiceError extends Error {
   }
 }
 
-export type RunWithProgress = Run & { progress: RunProgress };
-
 export type RunProgress = {
-  total_designs: number;
-  completed_designs: number;
-  completion_percentage: number;
-  by_platform: Record<string, { total: number; published: number; percentage: number }>;
-  by_step: Record<string, number>;
+  total:      number;
+  complete:   number;
+  discarded:  number;
+  active:     number;
+  percentage: number;
 };
+
+export type RunWithProgress = Run & { progress: RunProgress };
 
 export class RunService {
   constructor(
@@ -48,15 +44,13 @@ export class RunService {
   }
 
   async getWithProgress(id: string): Promise<RunWithProgress> {
-    const run = await this.getById(id);
-    const designs = await this.runDesigns.findByRunId(id);
-    const progress = this.computeProgress(designs, run.target_platforms as Platform[]);
-
+    const run     = await this.getById(id);
+    const progress = await this.computeProgress(id);
     return { ...run, progress };
   }
 
   async list(
-    status?: Run['status'],
+    status?: RunStatus,
     pagination?: PaginationParams
   ): Promise<PaginatedResult<Run>> {
     return this.runs.findMany(status, pagination);
@@ -69,10 +63,7 @@ export class RunService {
       throw new RunServiceError(message, 'VALIDATION');
     }
 
-    return this.runs.create({
-      ...parsed.data,
-      created_by: createdBy,
-    });
+    return this.runs.create({ ...parsed.data, created_by: createdBy });
   }
 
   async update(id: string, input: UpdateRunInput): Promise<Run> {
@@ -95,185 +86,82 @@ export class RunService {
   }
 
   /**
-   * Start a run — transitions from planning to in_progress.
-   */
-  async start(id: string): Promise<Run> {
-    const run = await this.getById(id);
-    if (run.status !== 'planning') {
-      throw new RunServiceError(`Cannot start a run in ${run.status} status`, 'INVALID_STATE');
-    }
-
-    const designCount = await this.runDesigns.countByRun(id);
-    if (designCount === 0) {
-      throw new RunServiceError('Cannot start a run with no designs', 'INVALID_STATE');
-    }
-
-    return this.runs.update(id, {
-      status: 'in_progress',
-      started_at: new Date().toISOString(),
-      design_count: designCount,
-    });
-  }
-
-  /**
-   * Complete a run — transitions from in_progress to completed.
+   * Complete a run. Enforces invariant: all designs must be complete or discarded.
    */
   async complete(id: string): Promise<Run> {
     const run = await this.getById(id);
-    if (run.status !== 'in_progress') {
-      throw new RunServiceError(`Cannot complete a run in ${run.status} status`, 'INVALID_STATE');
+    if (run.status === 'complete') {
+      throw new RunServiceError('Run is already complete', 'INVALID_STATE');
     }
 
-    return this.runs.update(id, {
-      status: 'completed',
-      completed_at: new Date().toISOString(),
-    });
+    const runDesigns = await this.runDesigns.findByRunId(id);
+    const designRows = await Promise.all(
+      runDesigns.map((rd) => this.designs.findById(rd.design_id))
+    );
+
+    const blocking = designRows.filter(
+      (d) => d && d.status !== 'complete' && d.status !== 'discarded'
+    );
+
+    if (blocking.length > 0) {
+      const titles = blocking.map((d) => d!.title).join(', ');
+      throw new RunServiceError(
+        `Cannot complete run — ${blocking.length} design(s) still in progress: ${titles}`,
+        'INVALID_STATE'
+      );
+    }
+
+    return this.runs.update(id, { status: 'complete' });
   }
 
-  // ── Design management within a run ──
+  // ── Design membership ──
 
-  /**
-   * Add a design to a run. Creates a run_designs record.
-   */
-  async addDesign(
-    runId: string,
-    designId: string,
-    options?: { startStep?: WizardStep; platformStatus?: Record<string, PlatformProgress> }
-  ): Promise<RunDesign> {
+  async addDesign(runId: string, designId: string): Promise<RunDesign> {
     await this.getById(runId);
 
-    const existing = await this.runDesigns.findByRunAndDesign(runId, designId);
-    if (existing) {
+    const exists = await this.runDesigns.existsByRunAndDesign(runId, designId);
+    if (exists) {
       throw new RunServiceError('Design is already in this run', 'CONFLICT');
     }
 
-    const sortOrder = await this.runDesigns.getNextSortOrder(runId);
-
-    const runDesign = await this.runDesigns.create({
-      run_id: runId,
-      design_id: designId,
-      sort_order: sortOrder,
-      current_step: options?.startStep ?? 1,
-      platform_status: (options?.platformStatus ?? {}) as any,
-    });
-
-    // Update design count
-    const count = await this.runDesigns.countByRun(runId);
-    await this.runs.updateDesignCount(runId, count);
-
-    return runDesign;
+    return this.runDesigns.create({ run_id: runId, design_id: designId });
   }
 
-  /**
-   * Add multiple designs to a run in bulk.
-   */
-  async addDesigns(
-    runId: string,
-    designEntries: {
-      designId: string;
-      startStep?: WizardStep;
-      platformStatus?: Record<string, PlatformProgress>;
-    }[]
-  ): Promise<RunDesign[]> {
+  async removeDesign(runId: string, designId: string): Promise<void> {
     await this.getById(runId);
-    const currentOrder = await this.runDesigns.getNextSortOrder(runId);
-
-    const records = designEntries.map((entry, i) => ({
-      run_id: runId,
-      design_id: entry.designId,
-      sort_order: currentOrder + i,
-      current_step: (entry.startStep ?? 1) as WizardStep,
-      platform_status: (entry.platformStatus ?? {}) as any,
-    }));
-
-    const runDesigns = await this.runDesigns.createMany(records);
-
-    const count = await this.runDesigns.countByRun(runId);
-    await this.runs.updateDesignCount(runId, count);
-
-    return runDesigns;
+    await this.runDesigns.delete(runId, designId);
   }
 
-  /**
-   * Remove a design from a run.
-   */
-  async removeDesign(runDesignId: string): Promise<void> {
-    const rd = await this.runDesigns.findById(runDesignId);
-    if (!rd) throw new RunServiceError('Run design not found', 'NOT_FOUND');
-
-    await this.runDesigns.delete(runDesignId);
-
-    const count = await this.runDesigns.countByRun(rd.run_id);
-    await this.runs.updateDesignCount(rd.run_id, count);
-  }
-
-  /**
-   * Get all designs in a run with their wizard progress.
-   */
-  async getRunDesigns(runId: string): Promise<RunDesign[]> {
+  async getDesigns(runId: string): Promise<RunDesign[]> {
     return this.runDesigns.findByRunId(runId);
   }
 
-  /**
-   * Advance a design to the next wizard step.
-   */
-  async advanceDesignStep(runDesignId: string, step: WizardStep): Promise<RunDesign> {
-    return this.runDesigns.advanceStep(runDesignId, step);
-  }
+  // ── Progress ──
 
-  /**
-   * Update a design's platform status within a run.
-   */
-  async updateDesignPlatformStatus(
-    runDesignId: string,
-    platform: string,
-    progress: Partial<PlatformProgress>
-  ): Promise<RunDesign> {
-    return this.runDesigns.updatePlatformStatus(runDesignId, platform, progress);
-  }
+  private async computeProgress(runId: string): Promise<RunProgress> {
+    const runDesigns = await this.runDesigns.findByRunId(runId);
+    const total      = runDesigns.length;
 
-  /**
-   * Mark a design as complete within a run.
-   */
-  async completeDesign(runDesignId: string): Promise<RunDesign> {
-    return this.runDesigns.markComplete(runDesignId);
-  }
-
-  // ── Progress computation ──
-
-  private computeProgress(
-    runDesigns: RunDesign[],
-    targetPlatforms: Platform[]
-  ): RunProgress {
-    const total = runDesigns.length;
-    const completed = runDesigns.filter((rd) => rd.completed_at !== null).length;
-
-    const byStep: Record<string, number> = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, complete: completed };
-    for (const rd of runDesigns) {
-      if (rd.completed_at) continue;
-      byStep[String(rd.current_step)] = (byStep[String(rd.current_step)] ?? 0) + 1;
+    if (total === 0) {
+      return { total: 0, complete: 0, discarded: 0, active: 0, percentage: 0 };
     }
 
-    const byPlatform: Record<string, { total: number; published: number; percentage: number }> = {};
-    for (const platform of targetPlatforms) {
-      let published = 0;
-      for (const rd of runDesigns) {
-        const ps = rd.platform_status as Record<string, PlatformProgress> | null;
-        if (ps?.[platform]?.published) published++;
-      }
-      byPlatform[platform] = {
-        total,
-        published,
-        percentage: total > 0 ? Math.round((published / total) * 100) : 0,
-      };
+    const designRows = await Promise.all(
+      runDesigns.map((rd) => this.designs.findById(rd.design_id))
+    );
+
+    let complete  = 0;
+    let discarded = 0;
+
+    for (const d of designRows) {
+      if (!d) continue;
+      if (d.status === 'complete')  complete++;
+      if (d.status === 'discarded') discarded++;
     }
 
-    return {
-      total_designs: total,
-      completed_designs: completed,
-      completion_percentage: total > 0 ? Math.round((completed / total) * 100) : 0,
-      by_platform: byPlatform,
-      by_step: byStep,
-    };
+    const active     = total - complete - discarded;
+    const percentage = Math.round(((complete + discarded) / total) * 100);
+
+    return { total, complete, discarded, active, percentage };
   }
 }

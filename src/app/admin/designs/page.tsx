@@ -1,5 +1,7 @@
+import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { createServices } from '@/lib/admin/services';
 import { AdminShell } from '@/components/admin/layout/admin-shell';
 import type { DesignStatus } from '@/lib/admin/repositories';
@@ -11,6 +13,8 @@ export default async function DesignsPage({
 }: {
   searchParams: { status?: string; search?: string; page?: string };
 }) {
+  if (!isSupabaseConfigured()) redirect('/admin/not-configured');
+
   const supabase = createServerSupabaseClient();
   const { designs } = createServices(supabase);
 
@@ -36,11 +40,13 @@ export default async function DesignsPage({
   }
 
   const statuses: { value: string | undefined; label: string }[] = [
-    { value: undefined, label: 'All' },
-    { value: 'draft', label: 'Draft' },
-    { value: 'staged', label: 'Staged' },
-    { value: 'published', label: 'Published' },
-    { value: 'archived', label: 'Archived' },
+    { value: undefined,    label: 'All' },
+    { value: 'intake',     label: 'Intake' },
+    { value: 'assets',     label: 'Assets' },
+    { value: 'copy',       label: 'Copy' },
+    { value: 'stage',      label: 'Stage' },
+    { value: 'complete',   label: 'Complete' },
+    { value: 'discarded',  label: 'Discarded' },
   ];
 
   return (
@@ -124,7 +130,7 @@ export default async function DesignsPage({
             {/* Header row */}
             <div className="hidden md:grid grid-cols-12 gap-4 px-5 py-3 border-b border-ink-200 bg-ink-50">
               <div className="col-span-4 mono-label">Title</div>
-              <div className="col-span-2 mono-label">Collection</div>
+              <div className="col-span-2 mono-label">Niche</div>
               <div className="col-span-2 mono-label">Status</div>
               <div className="col-span-2 mono-label">Tags</div>
               <div className="col-span-2 mono-label text-right">Created</div>
@@ -143,13 +149,15 @@ export default async function DesignsPage({
                   <span className="font-display text-base tracking-display text-ink-900">
                     {design.title}
                   </span>
-                  <span className="block font-mono text-2xs text-ink-400 mt-0.5">
-                    /{design.slug}
-                  </span>
+                  {design.niche && (
+                    <span className="block font-mono text-2xs text-ink-400 mt-0.5">
+                      {design.niche}
+                    </span>
+                  )}
                 </div>
                 <div className="col-span-6 md:col-span-2">
                   <span className="font-body text-sm text-ink-500">
-                    {design.collection ?? '—'}
+                    {design.niche || '—'}
                   </span>
                 </div>
                 <div className="col-span-6 md:col-span-2">
@@ -205,10 +213,12 @@ export default async function DesignsPage({
 
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
-    draft: 'bg-ink-200 text-ink-600',
-    staged: 'bg-amber-100 text-amber-700',
-    published: 'bg-emerald-100 text-emerald-700',
-    archived: 'bg-ink-100 text-ink-400',
+    intake:    'bg-sky-100 text-sky-700',
+    assets:    'bg-orange-100 text-orange-700',
+    copy:      'bg-yellow-100 text-yellow-700',
+    stage:     'bg-amber-100 text-amber-700',
+    complete:  'bg-emerald-100 text-emerald-700',
+    discarded: 'bg-ink-100 text-ink-400',
   };
 
   return (

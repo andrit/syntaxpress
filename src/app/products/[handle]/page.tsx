@@ -110,7 +110,7 @@ export default async function ProductPage({
                 {product.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="font-mono text-2xs text-ink-400 border border-ink-200 px-2 py-1"
+                    className="font-mono text-2xs uppercase tracking-widest text-ink-400 border border-ink-200 px-2 py-1"
                   >
                     {tag}
                   </span>

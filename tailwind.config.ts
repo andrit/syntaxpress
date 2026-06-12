@@ -24,10 +24,10 @@ const config: Config = {
           950: '#1a1715',
         },
         press: {
-          DEFAULT: '#c4451a',
-          light: '#e8652e',
-          dark: '#8f3214',
-          muted: '#d4815e',
+          DEFAULT: '#6b1a1a',
+          light: '#8b2e2e',
+          dark: '#3d0a0a',
+          muted: '#9b5050',
         },
         paper: {
           DEFAULT: '#faf8f5',
@@ -36,7 +36,12 @@ const config: Config = {
         },
       },
       fontSize: {
-        '2xs': ['0.65rem', { lineHeight: '1rem' }],
+        '2xs':  ['0.65rem', { lineHeight: '1rem' }],
+        '10xl': ['7.5rem',  { lineHeight: '0.9' }],
+        '11xl': ['9rem',    { lineHeight: '0.875' }],
+      },
+      lineHeight: {
+        tighter: '0.9',
       },
       letterSpacing: {
         widest: '0.2em',

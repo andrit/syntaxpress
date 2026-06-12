@@ -79,7 +79,7 @@ export function ProductActions({ product }: { product: Product }) {
             {formatPrice(selectedVariant.price.amount, selectedVariant.price.currencyCode)}
           </span>
           {selectedVariant.compareAtPrice && (
-            <span className="font-mono text-sm text-ink-400 line-through">
+            <span className="font-mono text-xs text-ink-400 line-through">
               {formatPrice(
                 selectedVariant.compareAtPrice.amount,
                 selectedVariant.compareAtPrice.currencyCode

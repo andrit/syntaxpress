@@ -19,17 +19,13 @@ export { applyTemplate, buildPlaceholders, extractPlaceholders, validateTemplate
 
 export * from './import';
 
-// ──────────────────────────────────────────────
-// Service Factory
-// ──────────────────────────────────────────────
-
 export function createServices(supabase: AnySupabaseClient) {
   const repos = createRepositories(supabase);
 
   return {
-    auth: new AuthService(supabase, repos.adminUsers),
-    designs: new DesignService(repos.designs, repos.listings, repos.exports),
-    runs: new RunService(repos.runs, repos.runDesigns, repos.designs),
+    auth:    new AuthService(supabase, repos.adminUsers),
+    designs: new DesignService(repos.designs, repos.platformCopies, repos.platformExports),
+    runs:    new RunService(repos.runs, repos.runDesigns, repos.designs),
     repos,
   } as const;
 }

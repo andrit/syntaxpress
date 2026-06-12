@@ -1,5 +1,4 @@
 import { ImportedDesignRow } from '@/lib/admin/validators/schemas';
-import { DesignService } from '../design.service';
 
 // ──────────────────────────────────────────────
 // Spreadsheet Parser
@@ -171,28 +170,21 @@ export function mergeDesignAndListingData(
 
 /**
  * Convert an imported row to a CreateDesignInput-compatible object.
+ * run_id must be provided by the caller (set at import time, not in the spreadsheet).
  */
-export function rowToDesignInput(row: ImportedDesignRow) {
-  const slug = DesignService.generateSlug(row.design_name);
+export function rowToDesignInput(row: ImportedDesignRow, runId: string) {
   const tags: string[] = [];
-
   if (row.tone) tags.push(...row.tone.split(/[,;]+/).map((t) => t.trim()).filter(Boolean));
 
-  const targetWho = row.target_buyer
-    ? row.target_buyer.split(/[,;]+/).map((t) => t.trim()).filter(Boolean)
-    : [];
-
-  const targetWhat = row.primary_product
-    ? row.primary_product.split(/[,;]+/).map((t) => t.trim()).filter(Boolean)
-    : [];
+  const niche = row.primary_product
+    ? row.primary_product.split(/[,;]+/).map((t) => t.trim()).filter(Boolean).join(', ')
+    : '';
 
   return {
-    title: row.design_name,
-    slug,
-    description: row.text_saying ?? null,
+    run_id:      runId,
+    title:       row.design_name,
+    niche,
+    description: row.text_saying ?? '',
     tags,
-    target_who: targetWho,
-    target_what: targetWhat,
-    target_when: [] as string[],
   };
 }

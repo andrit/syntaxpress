@@ -1,4 +1,6 @@
-import { DesignService } from '../design.service';
+function toSlug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
 
 // ──────────────────────────────────────────────
 // File Matcher
@@ -25,7 +27,7 @@ export function matchDesignFiles(
   const results: MatchResult[] = [];
 
   for (const name of designNames) {
-    const slug = DesignService.generateSlug(name);
+    const slug = toSlug(name);
 
     // Strategy 1: Exact slug match
     const exactMatch = findExactMatch(slug, available);

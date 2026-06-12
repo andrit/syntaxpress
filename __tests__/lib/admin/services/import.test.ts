@@ -231,33 +231,36 @@ describe('mergeDesignAndListingData', () => {
 });
 
 describe('rowToDesignInput', () => {
+  const RUN_ID = '550e8400-e29b-41d4-a716-446655440000';
+
   it('converts an imported row to design input', () => {
     const row = {
-      design_name: 'Overthinking Champion',
-      text_saying: '"Overthinking Champion Since Birth"',
-      tone: 'Self-deprecating, Dry humor',
+      design_name:     'Overthinking Champion',
+      text_saying:     '"Overthinking Champion Since Birth"',
+      tone:            'Self-deprecating, Dry humor',
       primary_product: 'T-shirt, Mug',
-      target_buyer: 'Millennials, Gen Z',
+      target_buyer:    'Millennials, Gen Z',
     };
 
-    const result = rowToDesignInput(row);
+    const result = rowToDesignInput(row, RUN_ID);
 
+    expect(result.run_id).toBe(RUN_ID);
     expect(result.title).toBe('Overthinking Champion');
-    expect(result.slug).toBe('overthinking-champion');
     expect(result.description).toBe('"Overthinking Champion Since Birth"');
     expect(result.tags).toEqual(['Self-deprecating', 'Dry humor']);
-    expect(result.target_who).toEqual(['Millennials', 'Gen Z']);
-    expect(result.target_what).toEqual(['T-shirt', 'Mug']);
+    expect(result.niche).toBe('T-shirt, Mug');
+    expect(result).not.toHaveProperty('slug');
+    expect(result).not.toHaveProperty('target_who');
   });
 
   it('handles missing optional fields', () => {
     const row = { design_name: 'Simple Design' };
-    const result = rowToDesignInput(row);
+    const result = rowToDesignInput(row, RUN_ID);
 
+    expect(result.run_id).toBe(RUN_ID);
     expect(result.title).toBe('Simple Design');
-    expect(result.slug).toBe('simple-design');
     expect(result.tags).toEqual([]);
-    expect(result.target_who).toEqual([]);
-    expect(result.target_what).toEqual([]);
+    expect(result.niche).toBe('');
+    expect(result.description).toBe('');
   });
 });

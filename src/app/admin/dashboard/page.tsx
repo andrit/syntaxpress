@@ -1,4 +1,6 @@
+import { redirect } from 'next/navigation';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { createServices } from '@/lib/admin/services';
 import { AdminShell } from '@/components/admin/layout/admin-shell';
 import Link from 'next/link';
@@ -6,10 +8,12 @@ import Link from 'next/link';
 export const metadata = { title: 'Dashboard' };
 
 export default async function DashboardPage() {
+  if (!isSupabaseConfigured()) redirect('/admin/not-configured');
+
   const supabase = createServerSupabaseClient();
   const { designs } = createServices(supabase);
 
-  let statusCounts = { draft: 0, staged: 0, published: 0, archived: 0 };
+  let statusCounts = { intake: 0, assets: 0, copy: 0, stage: 0, complete: 0, discarded: 0 };
   let recentDesigns: Awaited<ReturnType<typeof designs.list>>['data'] = [];
 
   try {
@@ -22,6 +26,7 @@ export default async function DashboardPage() {
   }
 
   const totalDesigns = Object.values(statusCounts).reduce((a, b) => a + b, 0);
+  const activeDesigns = statusCounts.intake + statusCounts.assets + statusCounts.copy + statusCounts.stage;
 
   return (
     <AdminShell>
@@ -38,9 +43,9 @@ export default async function DashboardPage() {
       {/* Status cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
         <StatusCard label="Total Designs" value={totalDesigns} />
-        <StatusCard label="Drafts" value={statusCounts.draft} accent />
-        <StatusCard label="Staged" value={statusCounts.staged} />
-        <StatusCard label="Published" value={statusCounts.published} />
+        <StatusCard label="Active" value={activeDesigns} accent />
+        <StatusCard label="Complete" value={statusCounts.complete} />
+        <StatusCard label="Discarded" value={statusCounts.discarded} />
       </div>
 
       <div className="h-px bg-ink-200 mb-8" />
@@ -81,9 +86,11 @@ export default async function DashboardPage() {
                 <span className="font-display text-base tracking-display text-ink-900">
                   {design.title}
                 </span>
-                <span className="font-mono text-2xs text-ink-400 ml-3">
-                  /{design.slug}
-                </span>
+                {design.niche && (
+                  <span className="font-mono text-2xs text-ink-400 ml-3">
+                    {design.niche}
+                  </span>
+                )}
               </div>
               <StatusBadge status={design.status} />
             </Link>
@@ -103,7 +110,7 @@ export default async function DashboardPage() {
             description="Upload a design and generate platform listings"
           />
           <QuickAction
-            href="/admin/designs?status=staged"
+            href="/admin/designs?status=stage"
             title="Review Staged"
             description="Designs ready for platform upload"
           />
@@ -142,10 +149,12 @@ function StatusCard({
 
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
-    draft: 'bg-ink-200 text-ink-600',
-    staged: 'bg-amber-100 text-amber-700',
-    published: 'bg-emerald-100 text-emerald-700',
-    archived: 'bg-ink-100 text-ink-400',
+    intake:    'bg-sky-100 text-sky-700',
+    assets:    'bg-orange-100 text-orange-700',
+    copy:      'bg-yellow-100 text-yellow-700',
+    stage:     'bg-amber-100 text-amber-700',
+    complete:  'bg-emerald-100 text-emerald-700',
+    discarded: 'bg-ink-100 text-ink-400',
   };
 
   return (

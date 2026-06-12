@@ -94,6 +94,36 @@
       hover:border-ink-800 hover:bg-ink-950 hover:text-paper
       active:scale-[0.98];
   }
+
+  /* Inverted button variants — for use on ink-950 dark sections */
+  .btn-press-inverted {
+    @apply inline-flex items-center justify-center gap-2
+      bg-paper text-ink-950 px-6 py-3
+      font-mono text-xs uppercase tracking-widest
+      transition-all duration-200 ease-out
+      hover:bg-press hover:text-paper active:scale-[0.98];
+  }
+
+  .btn-outline-inverted {
+    @apply inline-flex items-center justify-center gap-2
+      border border-ink-600 text-ink-300 px-6 py-3
+      font-mono text-xs uppercase tracking-widest
+      transition-all duration-200 ease-out
+      hover:border-paper hover:text-paper
+      active:scale-[0.98];
+  }
+
+  /* Dark surface rule line — use inside ink-950 sections */
+  .rule-line-dark {
+    @apply h-px w-full;
+    background: linear-gradient(
+      to right,
+      transparent,
+      theme('colors.ink.700') 15%,
+      theme('colors.ink.700') 85%,
+      transparent
+    );
+  }
 }
 
 @layer utilities {

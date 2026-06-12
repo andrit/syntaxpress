@@ -1,71 +1,62 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DesignService, DesignServiceError } from '@/lib/admin/services/design.service';
 import type { DesignRepository } from '@/lib/admin/repositories/design.repository';
-import type { PlatformListingRepository } from '@/lib/admin/repositories/platform-listing.repository';
-import type { DesignExportRepository } from '@/lib/admin/repositories/design-export.repository';
-
-// ──────────────────────────────────────────────
-// Mock repositories
-// ──────────────────────────────────────────────
+import type { PlatformCopyRepository } from '@/lib/admin/repositories/platform-copy.repository';
+import type { PlatformExportRepository } from '@/lib/admin/repositories/platform-export.repository';
 
 function createMockDesignRepo(): jest.Mocked<DesignRepository> {
   return {
-    findById: vi.fn(),
-    findBySlug: vi.fn(),
-    findMany: vi.fn(),
-    create: vi.fn(),
-    update: vi.fn(),
-    delete: vi.fn(),
-    updateStatus: vi.fn(),
-    countByStatus: vi.fn(),
-    slugExists: vi.fn(),
+    findById:          vi.fn(),
+    findByRunId:       vi.fn(),
+    findMany:          vi.fn(),
+    create:            vi.fn(),
+    update:            vi.fn(),
+    delete:            vi.fn(),
+    updateStatus:      vi.fn(),
+    updateWizardStep:  vi.fn(),
+    updateAssetStatus: vi.fn(),
+    countByStatus:     vi.fn(),
   } as any;
 }
 
-function createMockListingRepo(): jest.Mocked<PlatformListingRepository> {
-  return {
-    findByDesignId: vi.fn(),
-    create: vi.fn(),
-    createMany: vi.fn(),
-  } as any;
+function createMockCopyRepo(): jest.Mocked<PlatformCopyRepository> {
+  return { findByDesignId: vi.fn(), create: vi.fn() } as any;
 }
 
-function createMockExportRepo(): jest.Mocked<DesignExportRepository> {
-  return {
-    findByDesignId: vi.fn(),
-    create: vi.fn(),
-    createMany: vi.fn(),
-  } as any;
+function createMockExportRepo(): jest.Mocked<PlatformExportRepository> {
+  return { findByDesignId: vi.fn(), create: vi.fn() } as any;
 }
 
 const mockDesign = {
-  id: '550e8400-e29b-41d4-a716-446655440000',
-  title: 'Sarcasm Loading',
-  slug: 'sarcasm-loading',
-  description: null,
-  collection: 'Sarcastic Humor',
-  tags: ['sarcasm', 'funny'],
-  target_who: [],
-  target_what: [],
-  target_when: [],
-  status: 'draft' as const,
-  source_file_path: null,
-  created_by: 'user-123',
-  created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
+  id:                 '550e8400-e29b-41d4-a716-446655440000',
+  run_id:             'aaa00000-e29b-41d4-a716-446655440000',
+  title:              'Sarcasm Loading',
+  niche:              'humor',
+  description:        'A loading bar for sarcasm',
+  tags:               ['sarcasm', 'funny'],
+  status:             'intake' as const,
+  wizard_step:        'intake' as const,
+  source_file:        null,
+  asset_status:       'none' as const,
+  quality_flags:      {},
+  processed_assets:   {},
+  shopify_product_id: null,
+  created_by:         'user-123',
+  created_at:         '2026-01-01T00:00:00Z',
+  updated_at:         '2026-01-01T00:00:00Z',
 };
 
 describe('DesignService', () => {
   let service: DesignService;
   let designRepo: ReturnType<typeof createMockDesignRepo>;
-  let listingRepo: ReturnType<typeof createMockListingRepo>;
+  let copyRepo:   ReturnType<typeof createMockCopyRepo>;
   let exportRepo: ReturnType<typeof createMockExportRepo>;
 
   beforeEach(() => {
     designRepo = createMockDesignRepo();
-    listingRepo = createMockListingRepo();
+    copyRepo   = createMockCopyRepo();
     exportRepo = createMockExportRepo();
-    service = new DesignService(designRepo, listingRepo, exportRepo);
+    service    = new DesignService(designRepo, copyRepo, exportRepo);
   });
 
   // ── getById ──
@@ -80,10 +71,7 @@ describe('DesignService', () => {
 
     it('throws NOT_FOUND when design does not exist', async () => {
       designRepo.findById.mockResolvedValue(null);
-      await expect(service.getById('nonexistent')).rejects.toThrow(DesignServiceError);
-      await expect(service.getById('nonexistent')).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
+      await expect(service.getById('nonexistent')).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
   });
 
@@ -91,44 +79,43 @@ describe('DesignService', () => {
 
   describe('create', () => {
     const validInput = {
-      title: 'New Design',
-      slug: 'new-design',
-      tags: ['test'],
+      run_id: 'aaa00000-e29b-41d4-a716-446655440000',
+      title:  'New Design',
+      tags:   ['test'],
     };
 
     it('creates design with valid input', async () => {
-      designRepo.slugExists.mockResolvedValue(false);
       designRepo.create.mockResolvedValue({ ...mockDesign, ...validInput });
 
       const result = await service.create(validInput, 'user-123');
 
-      expect(designRepo.slugExists).toHaveBeenCalledWith('new-design');
       expect(designRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          title: 'New Design',
-          slug: 'new-design',
+          run_id:     validInput.run_id,
+          title:      'New Design',
           created_by: 'user-123',
         })
       );
       expect(result.title).toBe('New Design');
     });
 
-    it('throws CONFLICT when slug is taken', async () => {
-      designRepo.slugExists.mockResolvedValue(true);
-
-      await expect(service.create(validInput, 'user-123')).rejects.toMatchObject({
-        code: 'CONFLICT',
-      });
+    it('throws VALIDATION for empty title', async () => {
+      await expect(
+        service.create({ ...validInput, title: '' }, 'user-123')
+      ).rejects.toMatchObject({ code: 'VALIDATION' });
       expect(designRepo.create).not.toHaveBeenCalled();
     });
 
-    it('throws VALIDATION for invalid input', async () => {
+    it('throws VALIDATION for missing run_id', async () => {
       await expect(
-        service.create({ title: '', slug: 'INVALID SLUG' }, 'user-123')
-      ).rejects.toMatchObject({
-        code: 'VALIDATION',
-      });
-      expect(designRepo.slugExists).not.toHaveBeenCalled();
+        service.create({ title: 'Test' } as any, 'user-123')
+      ).rejects.toMatchObject({ code: 'VALIDATION' });
+    });
+
+    it('throws VALIDATION for invalid run_id (not uuid)', async () => {
+      await expect(
+        service.create({ ...validInput, run_id: 'not-a-uuid' }, 'user-123')
+      ).rejects.toMatchObject({ code: 'VALIDATION' });
     });
   });
 
@@ -148,53 +135,82 @@ describe('DesignService', () => {
       );
     });
 
-    it('checks slug uniqueness when slug changes', async () => {
-      designRepo.findById.mockResolvedValue(mockDesign);
-      designRepo.slugExists.mockResolvedValue(false);
-      designRepo.update.mockResolvedValue({ ...mockDesign, slug: 'new-slug' });
-
-      await service.update(mockDesign.id, { slug: 'new-slug' });
-
-      expect(designRepo.slugExists).toHaveBeenCalledWith('new-slug', mockDesign.id);
-    });
-
     it('throws NOT_FOUND for nonexistent design', async () => {
       designRepo.findById.mockResolvedValue(null);
+      await expect(service.update('nonexistent', { title: 'x' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    });
+
+    it('rejects old status values', async () => {
+      await expect(
+        service.update(mockDesign.id, { status: 'draft' as any })
+      ).rejects.toMatchObject({ code: 'VALIDATION' });
+    });
+
+    it('accepts new status values', async () => {
+      designRepo.findById.mockResolvedValue(mockDesign);
+      designRepo.update.mockResolvedValue({ ...mockDesign, status: 'complete' });
 
       await expect(
-        service.update('nonexistent', { title: 'x' })
-      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+        service.update(mockDesign.id, { status: 'complete' })
+      ).resolves.toBeDefined();
+    });
+  });
+
+  // ── updateStatus ──
+
+  describe('updateStatus', () => {
+    it('updates design status', async () => {
+      designRepo.findById.mockResolvedValue(mockDesign);
+      designRepo.updateStatus.mockResolvedValue({ ...mockDesign, status: 'assets' });
+
+      const result = await service.updateStatus(mockDesign.id, 'assets');
+      expect(result.status).toBe('assets');
+    });
+  });
+
+  // ── advanceWizardStep ──
+
+  describe('advanceWizardStep', () => {
+    it('advances wizard step', async () => {
+      designRepo.findById.mockResolvedValue(mockDesign);
+      designRepo.updateWizardStep.mockResolvedValue({ ...mockDesign, wizard_step: 'assets' });
+
+      const result = await service.advanceWizardStep(mockDesign.id, 'assets');
+      expect(result.wizard_step).toBe('assets');
+    });
+  });
+
+  // ── getStatusCounts ──
+
+  describe('getStatusCounts', () => {
+    it('returns counts for all new status values', async () => {
+      const counts = { intake: 3, assets: 2, copy: 1, stage: 0, complete: 5, discarded: 1 };
+      designRepo.countByStatus.mockResolvedValue(counts);
+
+      const result = await service.getStatusCounts();
+      expect(result).toEqual(counts);
+      expect(result).not.toHaveProperty('draft');
+      expect(result).not.toHaveProperty('staged');
     });
   });
 
   // ── getFullDesign ──
 
   describe('getFullDesign', () => {
-    it('returns design with listings and exports', async () => {
+    it('returns design with copies and exports', async () => {
       designRepo.findById.mockResolvedValue(mockDesign);
-      listingRepo.findByDesignId.mockResolvedValue([
-        { id: 'l1', platform: 'etsy', status: 'draft' },
+      copyRepo.findByDesignId.mockResolvedValue([
+        { id: 'c1', platform: 'redbubble', listing_title: 'Sarcasm Loading Shirt' },
       ]);
       exportRepo.findByDesignId.mockResolvedValue([
-        { id: 'e1', platform: 'etsy', width: 4500 },
+        { id: 'e1', platform: 'redbubble', storage_path: '/exports/rb.zip', export_type: 'zip' },
       ]);
 
       const result = await service.getFullDesign(mockDesign.id);
 
       expect(result.title).toBe(mockDesign.title);
-      expect(result.listings).toHaveLength(1);
+      expect(result.copies).toHaveLength(1);
       expect(result.exports).toHaveLength(1);
-    });
-  });
-
-  // ── generateSlug ──
-
-  describe('generateSlug', () => {
-    it('converts title to url-safe slug', () => {
-      expect(DesignService.generateSlug('Hello World')).toBe('hello-world');
-      expect(DesignService.generateSlug("I'm Not Sarcastic")).toBe('i-m-not-sarcastic');
-      expect(DesignService.generateSlug('  Extra   Spaces  ')).toBe('extra-spaces');
-      expect(DesignService.generateSlug('Special @#$ Characters!')).toBe('special-characters');
     });
   });
 });
